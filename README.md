@@ -58,6 +58,30 @@ Start the API server with:
 uvicorn ai_server:app --reload
 ```
 
+## Render Deployment
+
+Use this start command on Render:
+
+```bash
+uvicorn ai_server:app --host 0.0.0.0 --port $PORT
+```
+
+Use this health check path:
+
+```text
+/health
+```
+
+For the AI service, keep a single worker so the models load only once per process.
+
+If you want to reduce free-tier cold starts, point your uptime monitor to:
+
+```text
+https://cittilenz-ai-model.onrender.com/health
+```
+
+Ping `/health`, not `/predict`.
+
 Once the server is running, open:
 
 - Swagger UI: [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
@@ -91,6 +115,18 @@ curl -X POST "http://127.0.0.1:8000/predict" \
 }
 ```
 
+### `GET /health`
+
+Lightweight endpoint for Render health checks and external uptime pingers.
+
+#### Example Response
+
+```json
+{
+  "status": "ok"
+}
+```
+
 ## Tech Stack
 
 - FastAPI
@@ -106,3 +142,4 @@ curl -X POST "http://127.0.0.1:8000/predict" \
 
 - Confidence in the API response is rounded to 2 decimal places.
 - The service loads both models at startup, so the first run depends on the model files being available locally.
+- Warm requests are much faster than cold starts because the models are reused after startup.

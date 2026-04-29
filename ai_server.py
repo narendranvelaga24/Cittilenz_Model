@@ -1,9 +1,9 @@
 import torch
 import torch.nn as nn
-from torchvision import models, transforms
-from ultralytics import YOLO
 from fastapi import FastAPI, File, UploadFile
 from PIL import Image
+from torchvision import models, transforms
+from ultralytics import YOLO
 import cv2
 import numpy as np
 import io
@@ -11,7 +11,7 @@ import io
 app = FastAPI()
 
 # ----------------------------
-# Load YOLO
+# Load YOLO once at startup
 # ----------------------------
 
 yolo_model = YOLO("models/yolo/best.pt")
@@ -23,7 +23,7 @@ yolo_model = YOLO("models/yolo/best.pt")
 classes = ['pothole', 'road_damage', 'garbage', 'road_sign']
 
 # ----------------------------
-# Load MobileNet
+# Load MobileNet once at startup
 # ----------------------------
 
 mobilenet = models.mobilenet_v2(weights=None)
@@ -59,15 +59,20 @@ transform = transforms.Compose([
 
 def predict_issue(image):
 
-    results = yolo_model(image)
-
-    img = np.array(image)
-    img = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
+    results = yolo_model(image, verbose=False)
+    img = None
 
     best_score = 0
     final_prediction = None
 
     for result in results:
+
+        if result.boxes is None or len(result.boxes.xyxy) == 0:
+            continue
+
+        if img is None:
+            img = np.array(image)
+            img = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
 
         boxes = result.boxes.xyxy
         classes_yolo = result.boxes.cls
@@ -94,7 +99,7 @@ def predict_issue(image):
 
             input_tensor = transform(crop_pil).unsqueeze(0)
 
-            with torch.no_grad():
+            with torch.inference_mode():
 
                 outputs = mobilenet(input_tensor)
 
@@ -122,7 +127,7 @@ def predict_issue(image):
 
         input_tensor = transform(image).unsqueeze(0)
 
-        with torch.no_grad():
+        with torch.inference_mode():
 
             outputs = mobilenet(input_tensor)
 
@@ -139,6 +144,12 @@ def predict_issue(image):
 # ============================
 # API endpoint
 # ============================
+
+@app.get("/health")
+async def health():
+
+    return {"status": "ok"}
+
 
 @app.post("/predict")
 
